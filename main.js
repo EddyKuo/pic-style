@@ -47,6 +47,39 @@ app.on('window-all-closed', function () {
   if (process.platform !== 'darwin') app.quit();
 });
 
+ipcMain.handle('save-image-as', async (event) => {
+  const { filePath, canceled } = await dialog.showSaveDialog({
+    title: '儲存圖片',
+    defaultPath: `底片效果.png`,
+    filters: [
+      { name: 'PNG 圖片', extensions: ['png'] },
+      { name: 'JPEG 圖片', extensions: ['jpg', 'jpeg'] }
+    ],
+  });
+
+  if (canceled || !filePath) {
+    return { canceled: true };
+  }
+
+  return { canceled: false, filePath };
+});
+
+ipcMain.handle('write-file', async (event, { filePath, dataURL }) => {
+  try {
+    // Determine data type based on URL header, but we usually just need the base64 part
+    // e.g. "data:image/png;base64,..." or "data:image/jpeg;base64,..."
+    const base64Data = dataURL.replace(/^data:image\/\w+;base64,/, '');
+
+    await fs.promises.writeFile(filePath, base64Data, 'base64');
+    if (isDev) console.log('檔案儲存成功:', filePath);
+    return { success: true, filePath };
+  } catch (err) {
+    console.error('檔案儲存失敗:', err);
+    return { success: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
+// Backward compatibility or direct save (PNG default)
 ipcMain.handle('save-image', async (event, base64Data) => {
   const { filePath } = await dialog.showSaveDialog({
     title: '儲存圖片',

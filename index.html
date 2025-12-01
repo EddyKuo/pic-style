@@ -319,10 +319,16 @@
             letter-spacing: 0.5px;
         }
 
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
         /* Custom Range Slider */
         input[type="range"] {
             -webkit-appearance: none;
-            width: 100%;
+            flex: 1;
             height: 6px;
             background: linear-gradient(90deg, var(--border-color) 0%, var(--tertiary-bg) 100%);
             border-radius: 3px;
@@ -364,6 +370,32 @@
 
         input[type="range"]::-moz-range-thumb:hover {
             transform: scale(1.2);
+        }
+
+        /* Number Input for Sliders */
+        input[type="number"] {
+            width: 60px;
+            padding: 4px 8px;
+            background: var(--secondary-bg);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            font-size: 13px;
+            font-family: inherit;
+            text-align: right;
+            transition: all 0.2s ease;
+            -moz-appearance: textfield; /* Hide spinner in Firefox */
+        }
+
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none; /* Hide spinner in Chrome/Safari */
+            margin: 0;
+        }
+
+        input[type="number"]:hover, input[type="number"]:focus {
+            border-color: var(--accent-color);
+            outline: none;
         }
 
         /* Custom Select */
@@ -908,15 +940,24 @@
             <div class="control-content">
                 <div class="control-item">
                     <label for="temperature-slider">色溫</label>
-                    <input type="range" id="temperature-slider" min="-100" max="100" value="0">
+                    <div class="slider-container">
+                        <input type="range" id="temperature-slider" min="-100" max="100" value="0">
+                        <input type="number" id="temperature-slider-num" value="0" min="-100" max="100">
+                    </div>
                 </div>
                 <div class="control-item">
                     <label for="tint-slider">色調</label>
-                    <input type="range" id="tint-slider" min="-100" max="100" value="0">
+                    <div class="slider-container">
+                        <input type="range" id="tint-slider" min="-100" max="100" value="0">
+                        <input type="number" id="tint-slider-num" value="0" min="-100" max="100">
+                    </div>
                 </div>
                 <div class="control-item">
                     <label for="vibrance-slider">自然飽和度</label>
-                    <input type="range" id="vibrance-slider" min="-100" max="100" value="0">
+                    <div class="slider-container">
+                        <input type="range" id="vibrance-slider" min="-100" max="100" value="0">
+                        <input type="number" id="vibrance-slider-num" value="0" min="-100" max="100">
+                    </div>
                 </div>
             </div>
         </div>
@@ -929,15 +970,24 @@
             <div class="control-content">
                 <div class="control-item">
                     <label for="grain-intensity-slider">強度</label>
-                    <input type="range" id="grain-intensity-slider" min="0" max="100" value="20">
+                    <div class="slider-container">
+                        <input type="range" id="grain-intensity-slider" min="0" max="100" value="20">
+                        <input type="number" id="grain-intensity-slider-num" value="20" min="0" max="100">
+                    </div>
                 </div>
                 <div class="control-item">
                     <label for="grain-size-slider">大小</label>
-                    <input type="range" id="grain-size-slider" min="0.5" max="5" value="1.5" step="0.1">
+                    <div class="slider-container">
+                        <input type="range" id="grain-size-slider" min="0.5" max="5" value="1.5" step="0.1">
+                        <input type="number" id="grain-size-slider-num" value="1.5" min="0.5" max="5" step="0.1">
+                    </div>
                 </div>
                 <div class="control-item">
                     <label for="grain-roughness-slider">粗糙度</label>
-                    <input type="range" id="grain-roughness-slider" min="0" max="1" value="0.5" step="0.05">
+                    <div class="slider-container">
+                        <input type="range" id="grain-roughness-slider" min="0" max="1" value="0.5" step="0.05">
+                        <input type="number" id="grain-roughness-slider-num" value="0.5" min="0" max="1" step="0.05">
+                    </div>
                 </div>
                 <div class="control-item">
                     <div class="checkbox-container">
@@ -956,15 +1006,24 @@
             <div class="control-content">
                 <div class="control-item">
                     <label for="halation-intensity-slider">強度</label>
-                    <input type="range" id="halation-intensity-slider" min="0" max="1" value="0.1" step="0.01">
+                    <div class="slider-container">
+                        <input type="range" id="halation-intensity-slider" min="0" max="1" value="0.1" step="0.01">
+                        <input type="number" id="halation-intensity-slider-num" value="0.1" min="0" max="1" step="0.01">
+                    </div>
                 </div>
                 <div class="control-item">
                     <label for="halation-radius-slider">半徑</label>
-                    <input type="range" id="halation-radius-slider" min="0" max="100" value="25">
+                    <div class="slider-container">
+                        <input type="range" id="halation-radius-slider" min="0" max="100" value="25">
+                        <input type="number" id="halation-radius-slider-num" value="25" min="0" max="100">
+                    </div>
                 </div>
                 <div class="control-item">
                     <label for="halation-threshold-slider">觸發閾值</label>
-                    <input type="range" id="halation-threshold-slider" min="0.5" max="1" value="0.9" step="0.01">
+                    <div class="slider-container">
+                        <input type="range" id="halation-threshold-slider" min="0.5" max="1" value="0.9" step="0.01">
+                        <input type="number" id="halation-threshold-slider-num" value="0.9" min="0.5" max="1" step="0.01">
+                    </div>
                 </div>
             </div>
         </div>
@@ -977,7 +1036,10 @@
             <div class="control-content">
                 <div class="control-item">
                     <label for="vignette-intensity-slider">暗角強度</label>
-                    <input type="range" id="vignette-intensity-slider" min="0" max="1" value="0.2" step="0.01">
+                    <div class="slider-container">
+                        <input type="range" id="vignette-intensity-slider" min="0" max="1" value="0.2" step="0.01">
+                        <input type="number" id="vignette-intensity-slider-num" value="0.2" min="0" max="1" step="0.01">
+                    </div>
                 </div>
             </div>
         </div>
@@ -985,6 +1047,7 @@
         <div id="file-ops">
             <button id="load-btn" class="btn">📁 載入圖片</button>
             <button id="save-btn" class="btn btn-secondary">💾 儲存圖片</button>
+            <button id="split-view-btn" class="btn btn-secondary">🌓 對比模式</button>
             <button id="batch-btn" class="btn btn-secondary">⚡ 批次處理</button>
             <input type="file" id="file-input" accept="image/*" style="display: none;">
             <input type="file" id="batch-input" accept="image/*" multiple style="display: none;">
