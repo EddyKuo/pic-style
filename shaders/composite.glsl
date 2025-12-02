@@ -4,6 +4,13 @@ varying vec2 v_texCoord;
 
 uniform sampler2D u_color_pass; // Result from the color shader
 uniform sampler2D u_halation_pass; // Result from the halation shader
+uniform sampler2D u_original_image; // Original image for split view
+
+uniform vec2 u_resolution; // Canvas resolution
+
+// Split view parameters
+uniform bool u_split_enabled;
+uniform float u_split_pos; // 0.0 to 1.0 (screen relative)
 
 // Grain parameters (will be calculated in this shader)
 uniform float u_time;
@@ -57,6 +64,25 @@ void main() {
     float dist = distance(v_texCoord, vec2(0.5));
     float vignette = smoothstep(0.8, 0.2, dist);
     color *= mix(1.0, vignette, u_vignette_intensity);
+
+    // --- Split View ---
+    if (u_split_enabled) {
+        float screenX = gl_FragCoord.x / u_resolution.x;
+
+        // Draw separator line
+        float lineWidth = 0.002;
+        if (abs(screenX - u_split_pos) < lineWidth) {
+            gl_FragColor = vec4(1.0, 1.0, 1.0, 1.0);
+            return;
+        }
+
+        // Show original on the left
+        if (screenX < u_split_pos) {
+            vec3 original = texture2D(u_original_image, v_texCoord).rgb;
+            gl_FragColor = vec4(original, 1.0);
+            return;
+        }
+    }
 
     gl_FragColor = vec4(color, 1.0);
 }

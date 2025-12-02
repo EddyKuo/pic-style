@@ -23,6 +23,68 @@ let isDragging = false;
 let lastMousePos = { x: 0, y: 0 };
 let renderRequested = false;
 
+// --- Split View State ---
+let isSplitView = false;
+let splitPosition = 0.5; // 0.0 to 1.0 (screen relative)
+let isDraggingSplit = false;
+
+// --- History System State ---
+class HistoryManager {
+    constructor() {
+        this.undoStack = [];
+        this.redoStack = [];
+        this.maxStackSize = 50;
+        this.isProcessing = false; // Flag to prevent capturing state during undo/redo
+    }
+
+    pushState(state) {
+        if (this.isProcessing) return;
+
+        // If state is identical to last state, don't push
+        if (this.undoStack.length > 0) {
+            const lastState = this.undoStack[this.undoStack.length - 1];
+            if (JSON.stringify(lastState) === JSON.stringify(state)) {
+                return;
+            }
+        }
+
+        this.undoStack.push(state);
+        if (this.undoStack.length > this.maxStackSize) {
+            this.undoStack.shift();
+        }
+        this.redoStack = []; // Clear redo stack on new action
+        debugLog('History Push. Stack size:', this.undoStack.length);
+    }
+
+    undo() {
+        if (this.undoStack.length <= 1) return null; // Need at least current state and one previous
+
+        this.isProcessing = true;
+        const currentState = this.undoStack.pop();
+        this.redoStack.push(currentState);
+
+        const previousState = this.undoStack[this.undoStack.length - 1];
+        this.isProcessing = false;
+
+        debugLog('Undo. Stack size:', this.undoStack.length);
+        return previousState;
+    }
+
+    redo() {
+        if (this.redoStack.length === 0) return null;
+
+        this.isProcessing = true;
+        const nextState = this.redoStack.pop();
+        this.undoStack.push(nextState);
+        this.isProcessing = false;
+
+        debugLog('Redo. Stack size:', this.undoStack.length);
+        return nextState;
+    }
+}
+
+const historyManager = new HistoryManager();
+
 // --- Resource Path Helper ---
 function getResourcePath(relativePath) {
     const basePath = appPaths.isDev ? appPaths.dirname : appPaths.resourcesPath;
@@ -60,6 +122,7 @@ function setupUI() {
     document.getElementById('load-btn').addEventListener('click', () => document.getElementById('file-input').click());
     document.getElementById('save-btn').addEventListener('click', saveImage);
     document.getElementById('batch-btn').addEventListener('click', () => document.getElementById('batch-input').click());
+    document.getElementById('split-view-btn').addEventListener('click', toggleSplitView);
     document.getElementById('file-input').addEventListener('change', handleImageUpload);
     document.getElementById('batch-input').addEventListener('change', handleBatchProcess);
 
@@ -69,6 +132,9 @@ function setupUI() {
         control.addEventListener('change', requestRender);
     });
 
+    // Sync slider and number inputs
+    setupNumericInputs();
+
     // Setup zoom and pan controls
     setupZoomPanControls();
     
@@ -77,6 +143,95 @@ function setupUI() {
     
     // Setup theme system
     setupThemeSystem();
+
+    // Setup history system
+    setupHistorySystem();
+
+    // Capture initial state
+    setTimeout(() => {
+        historyManager.pushState(getCurrentState());
+    }, 100);
+}
+
+// --- History System ---
+function setupHistorySystem() {
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+            e.preventDefault();
+            const state = historyManager.undo();
+            if (state) applyState(state);
+        } else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) {
+            e.preventDefault();
+            const state = historyManager.redo();
+            if (state) applyState(state);
+        }
+    });
+
+    // Capture state on changes
+    const inputs = document.querySelectorAll('input, select');
+    inputs.forEach(input => {
+        // For sliders and text inputs, capture on 'change' (commit)
+        input.addEventListener('change', () => {
+             historyManager.pushState(getCurrentState());
+        });
+
+        // For checkboxes, 'change' is enough.
+        // Note: We don't capture on 'input' for sliders to avoid flooding stack
+    });
+}
+
+function getCurrentState() {
+    const state = {};
+    const inputs = document.querySelectorAll('input, select');
+    inputs.forEach(input => {
+        if (input.type === 'checkbox') {
+            state[input.id] = input.checked;
+        } else {
+            state[input.id] = input.value;
+        }
+    });
+    return state;
+}
+
+function applyState(state) {
+    if (!state) return;
+
+    Object.keys(state).forEach(id => {
+        const element = document.getElementById(id);
+        if (element) {
+            if (element.type === 'checkbox') {
+                element.checked = state[id];
+            } else {
+                element.value = state[id];
+            }
+        }
+    });
+
+    // Special handling for profile selector to trigger LUT load if needed
+    // But since we set values directly, we might need to manually trigger updates
+    // For now, let's just re-render.
+    // If the LUT changed, we need to handle that.
+
+    const profileSelector = document.getElementById('film-profile-selector');
+    if (state['film-profile-selector'] && profileSelector.value !== state['film-profile-selector']) {
+         // If profile changed, we might need to load its LUT.
+         // However, applyState sets the value, but doesn't trigger 'change' event.
+         // Let's call applySelectedProfile if the ID matches, OR just reload LUT manually.
+         // The simplest way is to simulate a profile change if it differs.
+         // But wait, the state contains all individual parameters too.
+         // If we just apply parameters, we don't necessarily need to reload defaults from profile.
+         // We only need to load the LUT associated with the profile.
+
+         // Let's find the selected option to get the LUT filename
+         const selectedOption = profileSelector.options[profileSelector.selectedIndex];
+         if (selectedOption && selectedOption.dataset.lut) {
+             const lutPath = getResourcePath(`cubes/${selectedOption.dataset.lut}`);
+             loadLut(lutPath);
+         }
+    }
+
+    requestRender();
 }
 
 // --- Collapsible Sections ---
@@ -109,6 +264,32 @@ function setupCollapsibleSections() {
 }
 
 // --- Theme System ---
+function setupNumericInputs() {
+    const sliders = document.querySelectorAll('input[type="range"]');
+    sliders.forEach(slider => {
+        const numInputId = slider.id + '-num';
+        const numInput = document.getElementById(numInputId);
+
+        if (numInput) {
+            // Slider -> Number
+            slider.addEventListener('input', () => {
+                numInput.value = slider.value;
+            });
+
+            // Number -> Slider
+            numInput.addEventListener('input', () => {
+                slider.value = numInput.value;
+                requestRender();
+            });
+
+            // Number Change -> History
+            numInput.addEventListener('change', () => {
+                 historyManager.pushState(getCurrentState());
+            });
+        }
+    });
+}
+
 function setupThemeSystem() {
     const themeButtons = document.querySelectorAll('.theme-btn');
     const body = document.body;
@@ -220,22 +401,45 @@ function setupZoomPanControls() {
         requestRender();
     });
     
-    // Mouse drag for pan
+    // Mouse drag for pan or split line
     canvas.addEventListener('mousedown', (e) => {
         if (e.button === 0) { // Left mouse button
-            isDragging = true;
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = (e.clientX - rect.left) / rect.width;
+
+            // Check if clicking near the split line
+            if (isSplitView && Math.abs(mouseX - splitPosition) < 0.02) {
+                isDraggingSplit = true;
+                canvas.style.cursor = 'col-resize';
+            } else {
+                isDragging = true;
+                canvas.style.cursor = 'grabbing';
+            }
             lastMousePos = { x: e.clientX, y: e.clientY };
-            canvas.style.cursor = 'grabbing';
         }
     });
     
     canvas.addEventListener('mousemove', (e) => {
-        if (isDragging) {
+        const rect = canvas.getBoundingClientRect();
+        const mouseXNormalized = (e.clientX - rect.left) / rect.width;
+
+        // Update cursor style if hovering over split line
+        if (isSplitView && !isDragging && !isDraggingSplit) {
+            if (Math.abs(mouseXNormalized - splitPosition) < 0.02) {
+                canvas.style.cursor = 'col-resize';
+            } else {
+                canvas.style.cursor = 'grab';
+            }
+        }
+
+        if (isDraggingSplit) {
+            splitPosition = Math.max(0.0, Math.min(1.0, mouseXNormalized));
+            requestRender();
+        } else if (isDragging) {
             const deltaX = e.clientX - lastMousePos.x;
             const deltaY = e.clientY - lastMousePos.y;
             
             // Convert pixel movement to texture coordinate movement
-            const rect = canvas.getBoundingClientRect();
             panOffset.x -= (deltaX / rect.width) / zoomLevel;
             panOffset.y += (deltaY / rect.height) / zoomLevel; // Invert Y axis
             
@@ -249,7 +453,8 @@ function setupZoomPanControls() {
     canvas.addEventListener('mouseup', (e) => {
         if (e.button === 0) {
             isDragging = false;
-            canvas.style.cursor = 'grab';
+            isDraggingSplit = false;
+            canvas.style.cursor = isSplitView && Math.abs((e.clientX - canvas.getBoundingClientRect().left) / canvas.getBoundingClientRect().width - splitPosition) < 0.02 ? 'col-resize' : 'grab';
         }
     });
     
@@ -261,12 +466,36 @@ function setupZoomPanControls() {
     // Set initial cursor
     canvas.style.cursor = 'grab';
     
-    // Double-click to reset zoom and pan
-    canvas.addEventListener('dblclick', () => {
-        zoomLevel = 1.0;
-        panOffset = { x: 0.0, y: 0.0 };
+    // Double-click to reset zoom and pan or split position
+    canvas.addEventListener('dblclick', (e) => {
+        if (isSplitView) {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = (e.clientX - rect.left) / rect.width;
+             if (Math.abs(mouseX - splitPosition) < 0.05) {
+                splitPosition = 0.5;
+            } else {
+                zoomLevel = 1.0;
+                panOffset = { x: 0.0, y: 0.0 };
+            }
+        } else {
+            zoomLevel = 1.0;
+            panOffset = { x: 0.0, y: 0.0 };
+        }
         requestRender();
     });
+}
+
+function toggleSplitView() {
+    isSplitView = !isSplitView;
+    const btn = document.getElementById('split-view-btn');
+    if (isSplitView) {
+        btn.classList.add('active');
+        btn.textContent = '🌓 對比模式 (開啟)';
+    } else {
+        btn.classList.remove('active');
+        btn.textContent = '🌓 對比模式';
+    }
+    requestRender();
 }
 
 // --- Film Profile Loading ---
@@ -705,6 +934,10 @@ function render(forSave = false) {
     gl.bindTexture(gl.TEXTURE_2D, fbos.halation.texture);
     gl.uniform1i(gl.getUniformLocation(programs.composite, 'u_halation_pass'), 1);
 
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, textures.image);
+    gl.uniform1i(gl.getUniformLocation(programs.composite, 'u_original_image'), 2);
+
     setUniforms('composite', forSave);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
@@ -714,10 +947,11 @@ function setUniforms(pass, forSave = false) {
     const getVal = (id) => parseFloat(document.getElementById(id).value);
     const getChecked = (id) => document.getElementById(id).checked;
 
-    // For saving, reset zoom and pan to original view
+    // For saving, reset zoom and pan to original view. Also disable split view for saving.
     const currentZoom = forSave ? 1.0 : zoomLevel;
     const currentPanX = forSave ? 0.0 : panOffset.x;
     const currentPanY = forSave ? 0.0 : panOffset.y;
+    const currentSplitEnabled = forSave ? false : isSplitView;
 
     const uniforms = {
         'u_resolution': [gl.canvas.width, gl.canvas.height],
@@ -725,6 +959,8 @@ function setUniforms(pass, forSave = false) {
         'u_lut_size': Math.max(1, currentLutSize),
         'u_zoom_pan': [currentZoom, 0.0],
         'u_pan_offset': [currentPanX, currentPanY],
+        'u_split_enabled': currentSplitEnabled,
+        'u_split_pos': splitPosition,
         'u_temperature': (getVal('temperature-slider')/100)*0.5,
         'u_tint': (getVal('tint-slider')/100)*0.5,
         'u_vibrance': getVal('vibrance-slider')/100,
@@ -823,10 +1059,34 @@ async function processImageOffscreen(img) {
 }
 
 // --- File Operations ---
-function saveImage() {
+async function saveImage() {
     // Render once with original view (no zoom/pan) for saving
     render(true);
-    window.electron.saveImage(gl.canvas.toDataURL('image/png'));
+
+    try {
+        // First ask user for path and format
+        const result = await window.electron.invoke('save-image-as');
+        if (result.canceled || !result.filePath) {
+            requestRender(); // Restore view
+            return;
+        }
+
+        const filePath = result.filePath;
+        const ext = filePath.split('.').pop().toLowerCase();
+        let dataURL;
+
+        if (ext === 'jpg' || ext === 'jpeg') {
+            dataURL = gl.canvas.toDataURL('image/jpeg', 0.9); // 90% quality
+        } else {
+            dataURL = gl.canvas.toDataURL('image/png');
+        }
+
+        await window.electron.invoke('write-file', { filePath, dataURL });
+
+    } catch (error) {
+        console.error('儲存圖片時發生錯誤:', error);
+    }
+
     // Render again with current view for display
     requestRender();
 }
